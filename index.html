@@ -5,12 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Steckdosen-Messprotokoll v3</title>
+<title>Steckdosen-Messprotokoll v4</title>
 <style>
   * { touch-action: manipulation; box-sizing: border-box; }
   body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #f2f2f7; margin: 0; padding: 16px; color: #1c1c1e; }
   h1 { font-size: 22px; margin-bottom: 16px; }
-  .badge-v { font-size: 12px; background: #007aff; color: #fff; padding: 2px 7px; border-radius: 6px; vertical-align: middle; }
   #err-box { display: none; background: #ff3b30; color: #fff; padding: 12px; border-radius: 10px; margin-bottom: 14px; font-size: 13px; font-weight: 600; }
   .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -38,7 +37,7 @@
 </style>
 </head>
 <body>
-<h1>🔌 Steckdosen-Messung <span class="badge-v">v3</span></h1>
+<h1>🔌 Steckdosen-Messung (v4)</h1>
 <div id="err-box"></div>
 <div class="card">
   <details id="setup-details">
@@ -51,8 +50,10 @@
   </details>
 </div>
 <div class="card">
-  <label>Bezeichnung / Raum</label>
-  <input type="text" id="raum" placeholder="z.B. Küche - Arbeitsplatte links">
+  <div class="grid">
+    <div><label>Raum</label><input type="text" id="raum" placeholder="z.B. Küche"></div>
+    <div><label>Bezeichnung</label><input type="text" id="bezeichnung" placeholder="z.B. Arbeitsplatte links"></div>
+  </div>
   <label>Stromkreis / Sicherung</label>
   <input type="text" id="stromkreis" placeholder="z.B. F1 / B16A">
   <div class="grid">
@@ -79,7 +80,7 @@
   <h3>Erfasste Messungen (<span id="count">0</span>)</h3>
   <div style="overflow-x:auto;">
     <table id="tabelle">
-      <thead><tr><th>Sync</th><th>Raum</th><th>SK</th><th>Rpe</th><th>Riso</th><th>U (V)</th><th>Zs</th><th>RCD</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Sync</th><th>Raum</th><th>Bezeichnung</th><th>SK</th><th>Rpe</th><th>Riso</th><th>U (V)</th><th>Zs</th><th>RCD</th><th>Status</th><th></th></tr></thead>
       <tbody></tbody>
     </table>
   </div>
@@ -100,7 +101,7 @@ var aktuellerStatus = 'i.O.';
 
 function loadStorage() {
   try {
-    var raw = localStorage.getItem('steckdosen_daten_v3');
+    var raw = localStorage.getItem('steckdosen_daten_v4');
     if (raw) daten = JSON.parse(raw);
     var savedUrl = localStorage.getItem('google_script_url') || '';
     document.getElementById('google_url').value = savedUrl;
@@ -109,7 +110,7 @@ function loadStorage() {
 }
 
 function saveStorage() {
-  try { localStorage.setItem('steckdosen_daten_v3', JSON.stringify(daten)); } catch (e) {}
+  try { localStorage.setItem('steckdosen_daten_v4', JSON.stringify(daten)); } catch (e) {}
 }
 
 function setStatus(wert) {
@@ -127,7 +128,7 @@ function render() {
     var syncIcon = d.synced ? '✅' : '⏳';
     var tr = document.createElement('tr');
     tr.innerHTML =
-      '<td>' + syncIcon + '</td><td>' + d.raum + '</td><td>' + d.stromkreis + '</td>' +
+      '<td>' + syncIcon + '</td><td>' + d.raum + '</td><td>' + d.bezeichnung + '</td><td>' + d.stromkreis + '</td>' +
       '<td>' + d.rpe + '</td><td>' + d.riso + '</td><td>' + d.spannung + '</td>' +
       '<td>' + d.zs + '</td><td>' + (d.rcd_zeit ? d.rcd_zeit + ' ms' : '') + '</td>' +
       '<td class="' + statusClass + '">' + d.status + '</td>' +
@@ -152,6 +153,7 @@ document.getElementById('btn-save').addEventListener('click', function() {
   var eintrag = {
     zeitstempel: new Date().toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }),
     raum: document.getElementById('raum').value || 'Unbenannt',
+    bezeichnung: document.getElementById('bezeichnung').value,
     stromkreis: document.getElementById('stromkreis').value,
     rpe: document.getElementById('rpe').value.replace('.', ','),
     riso: document.getElementById('riso').value.replace('.', ','),
@@ -166,7 +168,7 @@ document.getElementById('btn-save').addEventListener('click', function() {
   };
   daten.push(eintrag);
   saveStorage();
-  var felder = new Array('rpe', 'riso', 'spannung', 'zs', 'zi', 'rcd_zeit', 'rcd_strom', 'bemerkung');
+  var felder = new Array('bezeichnung', 'rpe', 'riso', 'spannung', 'zs', 'zi', 'rcd_zeit', 'rcd_strom', 'bemerkung');
   for (var i = 0; i < felder.length; i++) { document.getElementById(felder.at(i)).value = ''; }
   setStatus('i.O.');
   render();
@@ -197,10 +199,10 @@ document.getElementById('btn-sync').addEventListener('click', function() {
 
 document.getElementById('btn-csv').addEventListener('click', function() {
   if (daten.length === 0) { alert('Keine Daten vorhanden!'); return; }
-  var csv = '\uFEFFZeitstempel;Bezeichnung / Raum;Stromkreis;Rpe (Ohm);Riso (MOhm);Spannung L-N (V);Zs (Ohm);Zi (Ohm);RCD Zeit (ms);RCD Strom (mA);Ergebnis;Bemerkung\n';
+  var csv = '\uFEFFZeitstempel;Raum;Bezeichnung;Stromkreis;Rpe (Ohm);Riso (MOhm);Spannung L-N (V);Zs (Ohm);Zi (Ohm);RCD Zeit (ms);RCD Strom (mA);Ergebnis;Bemerkung\n';
   for (var i = 0; i < daten.length; i++) {
     var d = daten.at(i);
-    csv += '"' + d.zeitstempel + '";"' + d.raum + '";"' + d.stromkreis + '";"' + d.rpe + '";"' + d.riso + '";"' + d.spannung + '";"' + d.zs + '";"' + d.zi + '";"' + d.rcd_zeit + '";"' + d.rcd_strom + '";"' + d.status + '";"' + d.bemerkung + '"\n';
+    csv += '"' + d.zeitstempel + '";"' + d.raum + '";"' + d.bezeichnung + '";"' + d.stromkreis + '";"' + d.rpe + '";"' + d.riso + '";"' + d.spannung + '";"' + d.zs + '";"' + d.zi + '";"' + d.rcd_zeit + '";"' + d.rcd_strom + '";"' + d.status + '";"' + d.bemerkung + '"\n';
   }
   var blob = new Blob(new Array(csv), { type: 'text/csv;charset=utf-8;' });
   var link = document.createElement('a');
@@ -212,7 +214,7 @@ document.getElementById('btn-csv').addEventListener('click', function() {
 document.getElementById('btn-clear').addEventListener('click', function() {
   if (confirm('Wirklich alle gespeicherten Messungen lokal löschen?')) {
     daten = new Array();
-    try { localStorage.removeItem('steckdosen_daten_v3'); } catch (e) {}
+    try { localStorage.removeItem('steckdosen_daten_v4'); } catch (e) {}
     render();
   }
 });
