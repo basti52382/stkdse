@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Steckdosen-Messprotokoll</title>
 <style>
-  * { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  * { touch-action: manipulation; }
   body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #f2f2f7; margin: 0; padding: 16px; color: #1c1c1e; }
   h1 { font-size: 22px; margin-bottom: 16px; }
   .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
@@ -15,38 +15,44 @@
   label { display: block; font-size: 13px; color: #6e6e73; margin-bottom: 4px; font-weight: 600; }
   input { width: 100%; padding: 10px; margin-bottom: 12px; border: 1px solid #d1d1d6; border-radius: 8px; font-size: 16px; box-sizing: border-box; background: #fff; }
   
-  /* Input + Schnell-Button Kombination */
   .input-group { display: flex; gap: 6px; margin-bottom: 12px; }
   .input-group input { margin-bottom: 0; flex: 1; min-width: 0; }
-  .btn-quick { width: auto; padding: 0 10px; margin: 0; background: #e5e5ea; color: #1c1c1e; border-radius: 8px; font-size: 13px; font-weight: 700; white-space: nowrap; border: 1px solid #d1d1d6; cursor: pointer; }
-  .btn-quick:active { background: #d1d1d6; }
+  .btn-quick { width: auto; padding: 0 10px; margin: 0; background: #e5e5ea; color: #1c1c1e; border-radius: 8px; font-size: 13px; font-weight: 700; white-space: nowrap; border: 1px solid #d1d1d6; }
 
-  /* Status Toggle Buttons (i.O. / n.i.O.) */
   .status-group { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-  .btn-status { padding: 10px; margin: 0; border-radius: 8px; font-size: 15px; font-weight: 700; border: 2px solid #d1d1d6; background: #f2f2f7; color: #6e6e73; transition: all 0.15s; cursor: pointer; }
+  .btn-status { padding: 10px; margin: 0; border-radius: 8px; font-size: 15px; font-weight: 700; border: 2px solid #d1d1d6; background: #f2f2f7; color: #6e6e73; }
   .btn-status.active-io { background: #34c759; border-color: #28a745; color: #fff; }
   .btn-status.active-nio { background: #ff3b30; border-color: #d63027; color: #fff; }
 
-  /* Hauptbuttons */
   button { width: 100%; padding: 14px; border: none; border-radius: 10px; font-size: 16px; font-weight: 600; cursor: pointer; margin-bottom: 8px; }
   .btn-primary { background: #007aff; color: white; }
-  .btn-primary:active { background: #005bb5; }
-  .btn-success { background: #34c759; color: white; }
-  .btn-success:active { background: #28a745; }
+  .btn-google { background: #0f9d58; color: white; }
+  .btn-google:disabled { background: #a8dab5; }
+  .btn-success { background: #5856d6; color: white; font-size: 14px; padding: 11px; }
   .btn-danger { background: #ff3b30; color: white; font-size: 14px; padding: 10px; }
-  .btn-danger:active { background: #d63027; }
 
-  /* Tabelle & Einzel-Löschen */
   table { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
   th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #e5e5ea; vertical-align: middle; }
   .badge-io { color: #28a745; font-weight: 700; }
   .badge-nio { color: #ff3b30; font-weight: 700; }
-  .btn-del-row { width: auto; padding: 6px 10px; margin: 0; background: #ffe5e5; color: #ff3b30; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .btn-del-row { width: auto; padding: 4px 8px; margin: 0; background: #ffe5e5; color: #ff3b30; border-radius: 6px; font-size: 12px; font-weight: 700; }
+  details summary { font-size: 14px; font-weight: 600; color: #007aff; cursor: pointer; }
 </style>
 </head>
 <body>
 
 <h1>🔌 Steckdosen-Messung</h1>
+
+<div class="card">
+  <details id="setup-details">
+    <summary>⚙️ Google Sheets Verbindung einrichten</summary>
+    <div style="margin-top: 12px;">
+      <label>Google Apps Script Web-App URL</label>
+      <input type="url" id="google_url" placeholder="https://script.google.com/macros/s/.../exec" onchange="saveUrl()">
+      <div style="font-size: 12px; color: #6e6e73;">Wird automatisch auf deinem iPhone gespeichert.</div>
+    </div>
+  </details>
+</div>
 
 <div class="card">
   <label>Bezeichnung / Raum</label>
@@ -117,6 +123,7 @@
     <table id="tabelle">
       <thead>
         <tr>
+          <th>Sync</th>
           <th>Raum</th>
           <th>SK</th>
           <th>Rpe</th>
@@ -132,13 +139,22 @@
     </table>
   </div>
   <br>
-  <button type="button" class="btn-success" onclick="exportCSV()">📥 Als Excel (CSV) exportieren</button>
+  <button type="button" id="btn-sync" class="btn-google" onclick="sendToGoogle()">☁️ In Google Sheet senden</button>
+  <button type="button" class="btn-success" onclick="exportCSV()">📥 Backup als CSV herunterladen</button>
   <button type="button" class="btn-danger" onclick="loeschen()">Alle Daten löschen</button>
 </div>
 
 <script>
-  let daten = JSON.parse(localStorage.getItem('steckdosen_daten_v2')) || [];
+  let daten = JSON.parse(localStorage.getItem('steckdosen_daten_v3')) || [];
   let aktuellerStatus = 'i.O.';
+
+  const savedUrl = localStorage.getItem('google_script_url') || '';
+  document.getElementById('google_url').value = savedUrl;
+  if (!savedUrl) document.getElementById('setup-details').open = true;
+
+  function saveUrl() {
+    localStorage.setItem('google_script_url', document.getElementById('google_url').value.trim());
+  }
 
   function setRiso() {
     document.getElementById('riso').value = '> 999';
@@ -146,16 +162,8 @@
 
   function setStatus(wert) {
     aktuellerStatus = wert;
-    const btnIo = document.getElementById('btn-io');
-    const btnNio = document.getElementById('btn-nio');
-    
-    if (wert === 'i.O.') {
-      btnIo.className = 'btn-status active-io';
-      btnNio.className = 'btn-status';
-    } else {
-      btnIo.className = 'btn-status';
-      btnNio.className = 'btn-status active-nio';
-    }
+    document.getElementById('btn-io').className = wert === 'i.O.' ? 'btn-status active-io' : 'btn-status';
+    document.getElementById('btn-nio').className = wert === 'n.i.O.' ? 'btn-status active-nio' : 'btn-status';
   }
 
   function render() {
@@ -163,7 +171,9 @@
     tbody.innerHTML = '';
     daten.forEach((d, index) => {
       const statusClass = d.status === 'i.O.' ? 'badge-io' : 'badge-nio';
+      const syncIcon = d.synced ? '✅' : '⏳';
       tbody.innerHTML += `<tr>
+        <td>${syncIcon}</td>
         <td>${d.raum}</td>
         <td>${d.stromkreis}</td>
         <td>${d.rpe}</td>
@@ -172,7 +182,7 @@
         <td>${d.zs}</td>
         <td>${d.rcd_zeit ? d.rcd_zeit + ' ms' : ''}</td>
         <td class="${statusClass}">${d.status}</td>
-        <td><button type="button" class="btn-del-row" onclick="zeileLoeschen(${index})" title="Eintrag löschen">✕</button></td>
+        <td><button type="button" class="btn-del-row" onclick="zeileLoeschen(${index})">✕</button></td>
       </tr>`;
     });
     document.getElementById('count').innerText = daten.length;
@@ -191,10 +201,11 @@
       rcd_zeit: document.getElementById('rcd_zeit').value,
       rcd_strom: document.getElementById('rcd_strom').value.replace('.', ','),
       status: aktuellerStatus,
-      bemerkung: document.getElementById('bemerkung').value
+      bemerkung: document.getElementById('bemerkung').value,
+      synced: false
     };
     daten.push(eintrag);
-    localStorage.setItem('steckdosen_daten_v2', JSON.stringify(daten));
+    localStorage.setItem('steckdosen_daten_v3', JSON.stringify(daten));
     
     ['rpe', 'riso', 'spannung', 'zs', 'zi', 'rcd_zeit', 'rcd_strom', 'bemerkung'].forEach(id => document.getElementById(id).value = '');
     setStatus('i.O.');
@@ -202,19 +213,56 @@
   }
 
   function zeileLoeschen(index) {
-    const eintrag = daten[index];
-    if (confirm(`Messung "${eintrag.raum}" (${eintrag.stromkreis || 'ohne SK'}) wirklich löschen?`)) {
+    if (confirm(`Messung "${daten[index].raum}" wirklich löschen?`)) {
       daten.splice(index, 1);
-      localStorage.setItem('steckdosen_daten_v2', JSON.stringify(daten));
+      localStorage.setItem('steckdosen_daten_v3', JSON.stringify(daten));
       render();
+    }
+  }
+
+  async function sendToGoogle() {
+    const url = document.getElementById('google_url').value.trim();
+    if (!url) {
+      document.getElementById('setup-details').open = true;
+      return alert('Bitte trage zuerst oben deine Google Apps Script URL ein!');
+    }
+
+    const ungesendet = daten.filter(d => !d.synced);
+    if (ungesendet.length === 0) {
+      return alert('Alle Messungen wurden bereits an Google Sheets gesendet (✅)!');
+    }
+
+    const btn = document.getElementById('btn-sync');
+    btn.disabled = true;
+    btn.innerText = '⏳ Sende Daten...';
+
+    try {
+      await fetch(url, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(ungesendet)
+      });
+
+      daten.forEach(d => d.synced = true);
+      localStorage.setItem('steckdosen_daten_v3', JSON.stringify(daten));
+      render();
+      alert(`${ungesendet.length} Messung(en) erfolgreich an Google Sheets gesendet!`);
+    } catch (err) {
+      alert('Fehler beim Senden (bist du offline?): ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerText = '☁️ In Google Sheet senden';
     }
   }
 
   function exportCSV() {
     if (daten.length === 0) return alert('Keine Daten vorhanden!');
-    let csv = '\uFEFFZeitstempel;Bezeichnung / Raum;Stromkreis;Rpe (Ohm);Riso (MOhm);Spannung L-N (V);Zs (Ohm);Zi (Ohm);RCD Zeit (ms);RCD Strom (mA);Ergebnis;Bemerkung\n';
+    let csv = '﻿Zeitstempel;Bezeichnung / Raum;Stromkreis;Rpe (Ohm);Riso (MOhm);Spannung L-N (V);Zs (Ohm);Zi (Ohm);RCD Zeit (ms);RCD Strom (mA);Ergebnis;Bemerkung
+';
     daten.forEach(d => {
-      csv += `"${d.zeitstempel}";"${d.raum}";"${d.stromkreis}";"${d.rpe}";"${d.riso}";"${d.spannung}";"${d.zs}";"${d.zi}";"${d.rcd_zeit}";"${d.rcd_strom}";"${d.status}";"${d.bemerkung}"\n`;
+      csv += `"${d.zeitstempel}";"${d.raum}";"${d.stromkreis}";"${d.rpe}";"${d.riso}";"${d.spannung}";"${d.zs}";"${d.zi}";"${d.rcd_zeit}";"${d.rcd_strom}";"${d.status}";"${d.bemerkung}"
+`;
     });
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
@@ -224,9 +272,9 @@
   }
 
   function loeschen() {
-    if (confirm('Wirklich alle gespeicherten Messungen löschen?')) {
+    if (confirm('Wirklich alle gespeicherten Messungen lokal löschen?')) {
       daten = [];
-      localStorage.removeItem('steckdosen_daten_v2');
+      localStorage.removeItem('steckdosen_daten_v3');
       render();
     }
   }
