@@ -48,7 +48,7 @@
     <summary>⚙️ Google Sheets Verbindung einrichten</summary>
     <div style="margin-top: 12px;">
       <label>Google Apps Script Web-App URL</label>
-      <input type="url" id="google_url" placeholder="https://script.google.com/macros/s/.../exec" onchange="saveUrl()">
+      <input type="url" id="google_url" placeholder="https://script.google.com/macros/s/.../exec">
       <div style="font-size: 12px; color: #6e6e73;">Wird automatisch auf deinem iPhone gespeichert.</div>
     </div>
   </details>
@@ -70,7 +70,7 @@
       <label>Riso (MΩ)</label>
       <div class="input-group">
         <input type="text" id="riso" placeholder="> 999">
-        <button type="button" class="btn-quick" onclick="setRiso()">> 999</button>
+        <button type="button" id="btn-riso-quick" class="btn-quick">&gt; 999</button>
       </div>
     </div>
   </div>
@@ -105,8 +105,8 @@
     <div>
       <label>Ergebnis</label>
       <div class="status-group">
-        <button type="button" id="btn-io" class="btn-status active-io" onclick="setStatus('i.O.')">i.O.</button>
-        <button type="button" id="btn-nio" class="btn-status" onclick="setStatus('n.i.O.')">n.i.O.</button>
+        <button type="button" id="btn-io" class="btn-status active-io">i.O.</button>
+        <button type="button" id="btn-nio" class="btn-status">n.i.O.</button>
       </div>
     </div>
   </div>
@@ -114,7 +114,7 @@
   <label>Bemerkung (optional)</label>
   <input type="text" id="bemerkung" placeholder="z.B. Doppelsteckdose rechts">
 
-  <button type="button" class="btn-primary" onclick="speichern()">Messung hinzufügen</button>
+  <button type="button" id="btn-save" class="btn-primary">Messung hinzufügen</button>
 </div>
 
 <div class="card">
@@ -135,64 +135,128 @@
           <th></th>
         </tr>
       </thead>
-      <tbody></tbody>
+      <tbody id="tabelle-body"></tbody>
     </table>
   </div>
   <br>
-  <button type="button" id="btn-sync" class="btn-google" onclick="sendToGoogle()">☁️ In Google Sheet senden</button>
-  <button type="button" class="btn-success" onclick="exportCSV()">📥 Backup als CSV herunterladen</button>
-  <button type="button" class="btn-danger" onclick="loeschen()">Alle Daten löschen</button>
+  <button type="button" id="btn-sync" class="btn-google">☁️ In Google Sheet senden</button>
+  <button type="button" id="btn-csv" class="btn-success">📥 Backup als CSV herunterladen</button>
+  <button type="button" id="btn-clear" class="btn-danger">Alle Daten löschen</button>
 </div>
 
 <script>
-  let daten = JSON.parse(localStorage.getItem('steckdosen_daten_v3')) || [];
-  let aktuellerStatus = 'i.O.';
+(function() {
+  var STORAGE_KEY = 'steckdosen_daten_v3';
+  var URL_KEY = 'google_script_url';
+  var daten = new Array();
+  var aktuellerStatus = 'i.O.';
 
-  const savedUrl = localStorage.getItem('google_script_url') || '';
-  document.getElementById('google_url').value = savedUrl;
-  if (!savedUrl) document.getElementById('setup-details').open = true;
-
-  function saveUrl() {
-    localStorage.setItem('google_script_url', document.getElementById('google_url').value.trim());
+  try {
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      daten = JSON.parse(raw);
+    }
+  } catch (e) {
+    daten = new Array();
   }
 
-  function setRiso() {
-    document.getElementById('riso').value = '> 999';
+  var urlInput = document.getElementById('google_url');
+  var setupDetails = document.getElementById('setup-details');
+  try {
+    var savedUrl = localStorage.getItem(URL_KEY) || '';
+    urlInput.value = savedUrl;
+    if (!savedUrl) {
+      setupDetails.open = true;
+    }
+  } catch (e) {
+    setupDetails.open = true;
   }
+
+  urlInput.addEventListener('input', function() {
+    try {
+      localStorage.setItem(URL_KEY, urlInput.value.trim());
+    } catch (e) {}
+  });
 
   function setStatus(wert) {
     aktuellerStatus = wert;
-    document.getElementById('btn-io').className = wert === 'i.O.' ? 'btn-status active-io' : 'btn-status';
-    document.getElementById('btn-nio').className = wert === 'n.i.O.' ? 'btn-status active-nio' : 'btn-status';
+    document.getElementById('btn-io').className = (wert === 'i.O.') ? 'btn-status active-io' : 'btn-status';
+    document.getElementById('btn-nio').className = (wert === 'n.i.O.') ? 'btn-status active-nio' : 'btn-status';
+  }
+
+  function saveToStorage() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(daten));
+    } catch (e) {
+      alert('Hinweis: Lokaler Speicher im Browser ist blockiert (z.B. Privater Modus). Daten bleiben nur bis zum Neuladen erhalten.');
+    }
   }
 
   function render() {
-    const tbody = document.querySelector('#tabelle tbody');
+    var tbody = document.getElementById('tabelle-body');
     tbody.innerHTML = '';
-    daten.forEach((d, index) => {
-      const statusClass = d.status === 'i.O.' ? 'badge-io' : 'badge-nio';
-      const syncIcon = d.synced ? '✅' : '⏳';
-      tbody.innerHTML += `<tr>
-        <td>${syncIcon}</td>
-        <td>${d.raum}</td>
-        <td>${d.stromkreis}</td>
-        <td>${d.rpe}</td>
-        <td>${d.riso}</td>
-        <td>${d.spannung}</td>
-        <td>${d.zs}</td>
-        <td>${d.rcd_zeit ? d.rcd_zeit + ' ms' : ''}</td>
-        <td class="${statusClass}">${d.status}</td>
-        <td><button type="button" class="btn-del-row" onclick="zeileLoeschen(${index})">✕</button></td>
-      </tr>`;
-    });
-    document.getElementById('count').innerText = daten.length;
+    for (var i = 0; i < daten.length; i++) {
+      var d = daten[i];
+      var tr = document.createElement('tr');
+      
+      var tdSync = document.createElement('td');
+      tdSync.textContent = d.synced ? '✅' : '⏳';
+      tr.appendChild(tdSync);
+
+      var fields = [d.raum, d.stromkreis, d.rpe, d.riso, d.spannung, d.zs, d.rcd_zeit ? (d.rcd_zeit + ' ms') : ''];
+      for (var f = 0; f < fields.length; f++) {
+        var td = document.createElement('td');
+        td.textContent = fields[f] || '';
+        tr.appendChild(td);
+      }
+
+      var tdStatus = document.createElement('td');
+      tdStatus.textContent = d.status;
+      tdStatus.className = (d.status === 'i.O.') ? 'badge-io' : 'badge-nio';
+      tr.appendChild(tdStatus);
+
+      var tdDel = document.createElement('td');
+      var delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn-del-row';
+      delBtn.textContent = '✕';
+      delBtn.setAttribute('data-index', i);
+      delBtn.addEventListener('click', function() {
+        var idx = parseInt(this.getAttribute('data-index'), 10);
+        if (confirm('Messung "' + daten[idx].raum + '" wirklich löschen?')) {
+          daten.splice(idx, 1);
+          saveToStorage();
+          render();
+        }
+      });
+      tdDel.appendChild(delBtn);
+      tr.appendChild(tdDel);
+
+      tbody.appendChild(tr);
+    }
+    document.getElementById('count').textContent = daten.length;
   }
 
-  function speichern() {
-    const eintrag = {
-      zeitstempel: new Date().toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }),
-      raum: document.getElementById('raum').value || 'Unbenannt',
-      stromkreis: document.getElementById('stromkreis').value,
+  document.getElementById('btn-riso-quick').addEventListener('click', function() {
+    document.getElementById('riso').value = '> 999';
+  });
+
+  document.getElementById('btn-io').addEventListener('click', function() {
+    setStatus('i.O.');
+  });
+
+  document.getElementById('btn-nio').addEventListener('click', function() {
+    setStatus('n.i.O.');
+  });
+
+  document.getElementById('btn-save').addEventListener('click', function() {
+    var now = new Date();
+    var zeit = now.toLocaleDateString('de-DE') + ' ' + now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    
+    var eintrag = {
+      zeitstempel: zeit,
+      raum: document.getElementById('raum').value.trim() || 'Unbenannt',
+      stromkreis: document.getElementById('stromkreis').value.trim(),
       rpe: document.getElementById('rpe').value.replace('.', ','),
       riso: document.getElementById('riso').value.replace('.', ','),
       spannung: document.getElementById('spannung').value.replace('.', ','),
@@ -201,85 +265,95 @@
       rcd_zeit: document.getElementById('rcd_zeit').value,
       rcd_strom: document.getElementById('rcd_strom').value.replace('.', ','),
       status: aktuellerStatus,
-      bemerkung: document.getElementById('bemerkung').value,
+      bemerkung: document.getElementById('bemerkung').value.trim(),
       synced: false
     };
     daten.push(eintrag);
-    localStorage.setItem('steckdosen_daten_v3', JSON.stringify(daten));
-    
-    ['rpe', 'riso', 'spannung', 'zs', 'zi', 'rcd_zeit', 'rcd_strom', 'bemerkung'].forEach(id => document.getElementById(id).value = '');
+    saveToStorage();
+
+    var clearIds = ['rpe', 'riso', 'spannung', 'zs', 'zi', 'rcd_zeit', 'rcd_strom', 'bemerkung'];
+    for (var c = 0; c < clearIds.length; c++) {
+      document.getElementById(clearIds[c]).value = '';
+    }
     setStatus('i.O.');
     render();
-  }
+  });
 
-  function zeileLoeschen(index) {
-    if (confirm(`Messung "${daten[index].raum}" wirklich löschen?`)) {
-      daten.splice(index, 1);
-      localStorage.setItem('steckdosen_daten_v3', JSON.stringify(daten));
-      render();
-    }
-  }
-
-  async function sendToGoogle() {
-    const url = document.getElementById('google_url').value.trim();
+  document.getElementById('btn-sync').addEventListener('click', function() {
+    var url = urlInput.value.trim();
     if (!url) {
-      document.getElementById('setup-details').open = true;
-      return alert('Bitte trage zuerst oben deine Google Apps Script URL ein!');
+      setupDetails.open = true;
+      alert('Bitte trage zuerst oben deine Google Apps Script Web-App URL ein!');
+      return;
     }
 
-    const ungesendet = daten.filter(d => !d.synced);
+    var ungesendet = new Array();
+    for (var i = 0; i < daten.length; i++) {
+      if (!daten[i].synced) {
+        ungesendet.push(daten[i]);
+      }
+    }
+
     if (ungesendet.length === 0) {
-      return alert('Alle Messungen wurden bereits an Google Sheets gesendet (✅)!');
+      alert('Alle Messungen wurden bereits an Google Sheets gesendet (✅)!');
+      return;
     }
 
-    const btn = document.getElementById('btn-sync');
+    var btn = document.getElementById('btn-sync');
     btn.disabled = true;
-    btn.innerText = '⏳ Sende Daten...';
+    btn.textContent = '⏳ Sende Daten...';
 
-    try {
-      await fetch(url, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(ungesendet)
-      });
-
-      daten.forEach(d => d.synced = true);
-      localStorage.setItem('steckdosen_daten_v3', JSON.stringify(daten));
+    fetch(url, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(ungesendet)
+    }).then(function() {
+      for (var i = 0; i < daten.length; i++) {
+        daten[i].synced = true;
+      }
+      saveToStorage();
       render();
-      alert(`${ungesendet.length} Messung(en) erfolgreich an Google Sheets gesendet!`);
-    } catch (err) {
+      alert(ungesendet.length + ' Messung(en) erfolgreich an Google Sheets gesendet!');
+    }).catch(function(err) {
       alert('Fehler beim Senden (bist du offline?): ' + err.message);
-    } finally {
+    }).finally(function() {
       btn.disabled = false;
-      btn.innerText = '☁️ In Google Sheet senden';
-    }
-  }
-
-  function exportCSV() {
-    if (daten.length === 0) return alert('Keine Daten vorhanden!');
-    let csv = '﻿Zeitstempel;Bezeichnung / Raum;Stromkreis;Rpe (Ohm);Riso (MOhm);Spannung L-N (V);Zs (Ohm);Zi (Ohm);RCD Zeit (ms);RCD Strom (mA);Ergebnis;Bemerkung
-';
-    daten.forEach(d => {
-      csv += `"${d.zeitstempel}";"${d.raum}";"${d.stromkreis}";"${d.rpe}";"${d.riso}";"${d.spannung}";"${d.zs}";"${d.zi}";"${d.rcd_zeit}";"${d.rcd_strom}";"${d.status}";"${d.bemerkung}"
-`;
+      btn.textContent = '☁️ In Google Sheet senden';
     });
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `Messprotokoll_${new Date().toISOString().slice(0,10)}.csv`;
-    link.click();
-  }
+  });
 
-  function loeschen() {
+  document.getElementById('btn-csv').addEventListener('click', function() {
+    if (daten.length === 0) {
+      alert('Keine Daten vorhanden!');
+      return;
+    }
+    var csv = '\uFEFFZeitstempel;Bezeichnung / Raum;Stromkreis;Rpe (Ohm);Riso (MOhm);Spannung L-N (V);Zs (Ohm);Zi (Ohm);RCD Zeit (ms);RCD Strom (mA);Ergebnis;Bemerkung\n';
+    for (var i = 0; i < daten.length; i++) {
+      var d = daten[i];
+      csv += '"' + d.zeitstempel + '";"' + d.raum + '";"' + d.stromkreis + '";"' + d.rpe + '";"' + d.riso + '";"' + d.spannung + '";"' + d.zs + '";"' + d.zi + '";"' + d.rcd_zeit + '";"' + d.rcd_strom + '";"' + d.status + '";"' + d.bemerkung + '"\n';
+    }
+    var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    var link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'Messprotokoll_' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  });
+
+  document.getElementById('btn-clear').addEventListener('click', function() {
     if (confirm('Wirklich alle gespeicherten Messungen lokal löschen?')) {
-      daten = [];
-      localStorage.removeItem('steckdosen_daten_v3');
+      daten = new Array();
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch (e) {}
       render();
     }
-  }
+  });
 
   render();
+})();
 </script>
 </body>
 </html>
